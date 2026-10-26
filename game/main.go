@@ -17,22 +17,27 @@ import (
 )
 
 const port = "2222"
-const arenaWidth = 72
+const arenaWidth = 76
+const stageHeight = 11 // 11 rows for jumping room and particles
 
 // -----------------------------------------------------------------
-// 1. MECHA CYBORG HIGH-DEF ASCII SPRITES (6 Lines High, 14 Chars Wide)
+// 1. MECHA CYBORG DETAILED ANIMATION FRAMES (6 Lines High, 14 Chars Wide)
 // -----------------------------------------------------------------
 
 type FighterSprite struct {
-	Idle  []string
-	Punch []string
-	Kick  []string
-	Block []string
-	Hurt  []string
-	Super []string
+	Idle       []string
+	Punch      []string
+	Kick       []string
+	Jump       []string
+	AirKick    []string
+	Block      []string
+	Parry      []string
+	Hurt       []string
+	GuardBreak []string
+	Super      []string
 }
 
-// Player 1 (CYBER-NINJA: Facing Right)
+// Player 1 (Facing Right)
 var p1Sprites = FighterSprite{
 	Idle: []string{
 		"   ▄████▄   ",
@@ -58,6 +63,22 @@ var p1Sprites = FighterSprite{
 		"   ██  ▄████▓►💥",
 		"  ▄██        ",
 	},
+	Jump: []string{
+		"   ▄████▄   ",
+		"  █▒░▀█▀░▒█  ",
+		" ▓█████████▓ ",
+		" ░▒███████▒░ ",
+		"   ▄█▀ ▀█▄   ",
+		"   ▀     ▀   ",
+	},
+	AirKick: []string{
+		"   ▄████▄    ",
+		"  █▒░▀█▀░▒█  ",
+		" ▓█████████▓ ",
+		"  ▀█▄  ▄████▓►💥",
+		"    ▀█▄      ",
+		"      ▀      ",
+	},
 	Block: []string{
 		"   ▄████▄    ",
 		"  █▒░▀█▀░▒█  ",
@@ -66,9 +87,25 @@ var p1Sprites = FighterSprite{
 		"  ███║█║███  ",
 		"  ▀██║█║██▀  ",
 	},
+	Parry: []string{
+		" ✨▄████▄✨  ",
+		" ⚡█▒░▀█▀░▒█⚡ ",
+		" ▓█████████▓ ",
+		" ░▒███████▒░ ",
+		"  ███║█║███  ",
+		"  ▀██║█║██▀  ",
+	},
 	Hurt: []string{
 		" 💥 ▄████▄   ",
 		"   █>░▀█▀░<█ ",
+		"   ▓███████▓ ",
+		"   ░▒█████▒░ ",
+		"    ██  ██   ",
+		"   ▄██  ██▄  ",
+	},
+	GuardBreak: []string{
+		" 💫 ▄████▄ 💫",
+		"   █x░▀█▀░x█ ",
 		"   ▓███████▓ ",
 		"   ░▒█████▒░ ",
 		"    ██  ██   ",
@@ -84,7 +121,7 @@ var p1Sprites = FighterSprite{
 	},
 }
 
-// Player 2 (WAR-MECH: Facing Left)
+// Player 2 (Facing Left)
 var p2Sprites = FighterSprite{
 	Idle: []string{
 		"   ▄████▄   ",
@@ -110,6 +147,22 @@ var p2Sprites = FighterSprite{
 		"💥◄▓████▄  ██ ",
 		"         ██▄ ",
 	},
+	Jump: []string{
+		"   ▄████▄   ",
+		"  █▒░▀█▀░▒█  ",
+		" ▓█████████▓ ",
+		" ░▒███████▒░ ",
+		"   ▄█▀ ▀█▄   ",
+		"   ▀     ▀   ",
+	},
+	AirKick: []string{
+		"    ▄████▄   ",
+		"   █▒░▀█▀░▒█ ",
+		"  ▓█████████▓",
+		"💥◄▓████▄  ▄█▀",
+		"      ▄█▀    ",
+		"      ▀      ",
+	},
 	Block: []string{
 		"    ▄████▄   ",
 		"   █▒░▀█▀░▒█ ",
@@ -118,9 +171,25 @@ var p2Sprites = FighterSprite{
 		"   ███║█║███ ",
 		"   ▀██║█║██▀ ",
 	},
+	Parry: []string{
+		"  ✨▄████▄✨ ",
+		" ⚡█▒░▀█▀░▒█⚡ ",
+		"  ▓█████████▓",
+		"  ░▒███████▒░",
+		"   ███║█║███ ",
+		"   ▀██║█║██▀ ",
+	},
 	Hurt: []string{
 		"   ▄████▄  💥",
 		"  █>░▀█▀░<█  ",
+		"  ▓███████▓  ",
+		"  ░▒█████▒░  ",
+		"    ██  ██   ",
+		"   ▄██  ██▄  ",
+	},
+	GuardBreak: []string{
+		" 💫 ▄████▄ 💫",
+		"  █x░▀█▀░x█  ",
 		"  ▓███████▓  ",
 		"  ░▒█████▒░  ",
 		"    ██  ██   ",
@@ -142,7 +211,7 @@ const logoBanner = `
    ██    █████   ██████  ██ ████ ██ ██ ██ ██  ██ ███████    ██    ██    ██ ██████  
    ██    ██      ██   ██ ██  ██  ██ ██ ██  ██ ██ ██   ██    ██    ██    ██ ██   ██ 
    ██    ███████ ██   ██ ██      ██ ██ ██   ████ ██   ██    ██     ██████  ██   ██ 
-                     ═══ MECHA CYBER COMBAT TERMINAL ARENA ═══
+                 ═══ ADVANCED MECHA COMBAT PHYSICS ENGINE ═══
 `
 
 // -----------------------------------------------------------------
@@ -166,13 +235,19 @@ var (
 			Bold(true).
 			Foreground(lipgloss.Color("#FFE600"))
 
+	parryAlert = lipgloss.NewStyle().
+			Bold(true).
+			Foreground(lipgloss.Color("#FFD700")).
+			Background(lipgloss.Color("#5E2D79")).
+			Padding(0, 1)
+
 	spectatorBadge = lipgloss.NewStyle().
 			Foreground(lipgloss.Color("#A4B0BE")).
 			Italic(true)
 )
 
 // -----------------------------------------------------------------
-// 3. COMBAT STATE & MULTIPLAYER LOBBY
+// 3. COMBAT STATE & PHYSICS ENGINE
 // -----------------------------------------------------------------
 
 type ActionState int
@@ -181,22 +256,44 @@ const (
 	StateIdle ActionState = iota
 	StatePunch
 	StateKick
+	StateJump
+	StateAirKick
 	StateBlock
+	StateParry
 	StateHurt
+	StateGuardBreak
 	StateSuper
 )
+
+// Dynamic Particle Spark
+type Particle struct {
+	X    int
+	Y    int
+	Char string
+	Life int
+}
 
 type Fighter struct {
 	ID        int
 	Name      string
 	HP        int
 	MaxHP     int
-	Energy    int // 0 to 100 for Super
-	Pos       int // Horizontal position
+	Shield    int // 0 to 100 Guard meter
+	Energy    int // 0 to 100 Super meter
+	Pos       int // Horizontal X
+	Altitude  int // Vertical Y (0 = Ground, 1..4 = Airborne)
+	Vy        int // Vertical velocity
 	State     ActionState
 	StateTime int
 	Combo     int
 	Wins      int
+
+	// Realistic Mechanics
+	BlockTimer    int // Ticks holding block (for parry window & guard decay)
+	LastTapLeft   time.Time
+	LastTapRight  time.Time
+	IsDashing     bool
+	DashDirection int
 }
 
 type CombatState struct {
@@ -208,6 +305,8 @@ type CombatState struct {
 	FightStarted bool
 	AnnounceText string
 	CombatLog    []string
+	Particles    []Particle
+	ScreenShake  bool
 }
 
 type Lobby struct {
@@ -225,52 +324,106 @@ var globalLobby = &Lobby{
 		RoundTime:    99,
 		FightStarted: false,
 		AnnounceText: "WAITING FOR CHALLENGER (NEED 2 FIGHTERS)...",
-		CombatLog:    []string{"⚡ Welcome to TERMINATOR: MECHA COMBAT!"},
+		CombatLog:    []string{"⚡ Welcome to TERMINATOR: ADVANCED COMBAT ENGINE!"},
+		Particles:    make([]Particle, 0),
 	},
 }
 
 func init() {
-	// Game Engine 10Hz Tick Loop
+	// Game Engine 15Hz Tick Loop (~66ms per frame for smooth jumps & physics)
 	go func() {
-		ticker := time.NewTicker(100 * time.Millisecond)
-		secondTick := 0
+		ticker := time.NewTicker(66 * time.Millisecond)
+		subTick := 0
 		for range ticker.C {
-			globalLobby.gameTick(&secondTick)
+			globalLobby.gameTick(&subTick)
 		}
 	}()
 }
 
-func (l *Lobby) gameTick(secondTick *int) {
+func (l *Lobby) gameTick(subTick *int) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	*secondTick++
-	if *secondTick%10 == 0 && l.state.FightStarted && l.state.RoundTime > 0 {
+	*subTick++
+	// Every 15 ticks ~= 1 second
+	if *subTick%15 == 0 && l.state.FightStarted && l.state.RoundTime > 0 {
 		l.state.RoundTime--
 		if l.state.RoundTime <= 0 {
 			l.resolveTimeOut()
 		}
 	}
 
-	if l.state.P1 != nil {
-		if l.state.P1.StateTime > 0 {
-			l.state.P1.StateTime--
-			if l.state.P1.StateTime == 0 {
-				l.state.P1.State = StateIdle
-			}
-		}
-	}
+	l.state.ScreenShake = false
 
-	if l.state.P2 != nil {
-		if l.state.P2.StateTime > 0 {
-			l.state.P2.StateTime--
-			if l.state.P2.StateTime == 0 {
-				l.state.P2.State = StateIdle
-			}
+	// Update Particles
+	activeParticles := make([]Particle, 0, len(l.state.Particles))
+	for _, p := range l.state.Particles {
+		p.Life--
+		p.Y += rand.Intn(2) // Drift downwards slightly
+		if p.Life > 0 && p.X >= 0 && p.X < arenaWidth && p.Y >= 0 && p.Y < stageHeight {
+			activeParticles = append(activeParticles, p)
 		}
 	}
+	l.state.Particles = activeParticles
+
+	// Update Fighter Physics (Gravity, Shield Regrowth, State Timers)
+	l.updateFighterPhysics(l.state.P1)
+	l.updateFighterPhysics(l.state.P2)
 
 	l.broadcastUnlocked()
+}
+
+func (l *Lobby) updateFighterPhysics(f *Fighter) {
+	if f == nil {
+		return
+	}
+
+	// 1. Gravity & Jump Physics
+	if f.Altitude > 0 || f.Vy != 0 {
+		f.Altitude += f.Vy
+		f.Vy-- // Gravity pulling down
+		if f.Altitude <= 0 {
+			f.Altitude = 0
+			f.Vy = 0
+			if f.State == StateJump || f.State == StateAirKick {
+				f.State = StateIdle
+			}
+		}
+	}
+
+	// 2. Action State Timers
+	if f.StateTime > 0 {
+		f.StateTime--
+		if f.StateTime == 0 {
+			if f.State == StateGuardBreak {
+				f.Shield = 50 // Recover half shield after guard break
+			}
+			if f.Altitude > 0 {
+				f.State = StateJump
+			} else {
+				f.State = StateIdle
+			}
+			f.IsDashing = false
+		}
+	}
+
+	// 3. Shield Regeneration / Decay
+	if f.State == StateBlock {
+		f.BlockTimer++
+		f.Shield -= 1 // Blocking continuously slowly drains stamina
+		if f.Shield <= 0 {
+			f.Shield = 0
+			f.State = StateGuardBreak
+			f.StateTime = 20 // Stunned for 20 frames!
+			l.state.AnnounceText = fmt.Sprintf("💥 GUARD BREAK! %s is STUNNED!", f.Name)
+			l.spawnSparks(f.Pos+6, stageHeight-f.Altitude-3, "💫", 8)
+		}
+	} else if f.State != StateGuardBreak {
+		f.BlockTimer = 0
+		if f.Shield < 100 {
+			f.Shield += 1 // Naturally regenerate shield
+		}
+	}
 }
 
 func (l *Lobby) Join(name string) (int, chan CombatState) {
@@ -285,24 +438,28 @@ func (l *Lobby) Join(name string) (int, chan CombatState) {
 
 	if l.state.P1 == nil {
 		l.state.P1 = &Fighter{
-			ID:     id,
-			Name:   name,
-			HP:     100,
-			MaxHP:  100,
-			Pos:    6,
-			State:  StateIdle,
-			Energy: 20,
+			ID:       id,
+			Name:     name,
+			HP:       100,
+			MaxHP:    100,
+			Shield:   100,
+			Pos:      6,
+			Altitude: 0,
+			State:    StateIdle,
+			Energy:   20,
 		}
 		l.state.AnnounceText = fmt.Sprintf("🎮 %s JOINED AS P1 (CYBER-NINJA)! Waiting for P2...", name)
 	} else if l.state.P2 == nil {
 		l.state.P2 = &Fighter{
-			ID:     id,
-			Name:   name,
-			HP:     100,
-			MaxHP:  100,
-			Pos:    arenaWidth - 20,
-			State:  StateIdle,
-			Energy: 20,
+			ID:       id,
+			Name:     name,
+			HP:       100,
+			MaxHP:    100,
+			Shield:   100,
+			Pos:      arenaWidth - 20,
+			Altitude: 0,
+			State:    StateIdle,
+			Energy:   20,
 		}
 		l.state.FightStarted = true
 		l.state.RoundTime = 99
@@ -362,59 +519,109 @@ func (l *Lobby) HandleInput(id int, key string) {
 		dir = -1
 	}
 
-	if attacker.State == StateHurt {
+	// Stunned / GuardBroken cannot act
+	if attacker.State == StateHurt || attacker.State == StateGuardBreak {
 		return
 	}
 
-	dist := defender.Pos - attacker.Pos
-	if dist < 0 {
-		dist = -dist
+	now := time.Now()
+	distX := defender.Pos - attacker.Pos
+	if distX < 0 {
+		distX = -distX
+	}
+	distY := defender.Altitude - attacker.Altitude
+	if distY < 0 {
+		distY = -distY
 	}
 
 	switch key {
-	// Movement
+	// --- Movement & Double-Tap Dash ---
 	case "left", "a":
-		if attacker.Pos > 2 {
-			attacker.Pos -= 2
+		step := 2
+		if now.Sub(attacker.LastTapLeft) < 300*time.Millisecond {
+			step = 6 // DASH!
+			attacker.IsDashing = true
+			l.spawnSparks(attacker.Pos+12, stageHeight-attacker.Altitude-1, "░", 4)
 		}
+		attacker.LastTapLeft = now
+
+		if attacker.Pos-step >= 2 {
+			attacker.Pos -= step
+		}
+
 	case "right", "d":
-		if (dir == 1 && attacker.Pos+14 < defender.Pos) || (dir == -1 && attacker.Pos < arenaWidth-16) {
-			attacker.Pos += 2
-		} else if dir == -1 && attacker.Pos-14 > defender.Pos {
-			attacker.Pos -= 2
+		step := 2
+		if now.Sub(attacker.LastTapRight) < 300*time.Millisecond {
+			step = 6 // DASH!
+			attacker.IsDashing = true
+			l.spawnSparks(attacker.Pos, stageHeight-attacker.Altitude-1, "░", 4)
+		}
+		attacker.LastTapRight = now
+
+		if (dir == 1 && attacker.Pos+step+14 < defender.Pos) || (dir == -1 && attacker.Pos+step < arenaWidth-16) {
+			attacker.Pos += step
+		} else if dir == -1 && attacker.Pos-step-14 > defender.Pos {
+			attacker.Pos -= step
 		}
 
-	// Cyber Jab / Punch (J / 1)
-	case "j", "1":
-		attacker.State = StatePunch
-		attacker.StateTime = 3
-		if dist <= 16 {
-			l.applyHit(attacker, defender, 8, 10, "CYBER JAB")
+	// --- Jump (Parabolic Gravity Arc) ---
+	case "up", "w":
+		if attacker.Altitude == 0 {
+			attacker.Altitude = 1
+			attacker.Vy = 3 // Initial jump impulse
+			attacker.State = StateJump
+			l.spawnSparks(attacker.Pos+6, stageHeight-1, "💨", 3)
 		}
 
-	// Plasma Kick (K / 2)
-	case "k", "2":
-		attacker.State = StateKick
-		attacker.StateTime = 4
-		if dist <= 18 {
-			l.applyHit(attacker, defender, 15, 15, "PLASMA KICK")
+	// --- Attacks ---
+	case "j", "1": // Fast Punch
+		if attacker.Altitude > 0 {
+			attacker.State = StateAirKick
+			attacker.StateTime = 4
+			if distX <= 16 && distY <= 2 {
+				l.applyHit(attacker, defender, 12, 10, "AIR DIVE PUNCH")
+			}
+		} else {
+			attacker.State = StatePunch
+			attacker.StateTime = 4
+			if distX <= 16 && distY <= 1 {
+				l.applyHit(attacker, defender, 8, 8, "CYBER JAB")
+			}
 		}
 
-	// Energy Barrier / Block (L / 3 / S)
+	case "k", "2": // Heavy Kick / Airborne Dive Kick
+		if attacker.Altitude > 0 {
+			attacker.State = StateAirKick
+			attacker.StateTime = 5
+			if distX <= 18 && distY <= 2 {
+				l.applyHit(attacker, defender, 18, 15, "AIRBORNE DIVE KICK")
+			}
+		} else {
+			attacker.State = StateKick
+			attacker.StateTime = 5
+			if distX <= 18 && distY <= 1 {
+				l.applyHit(attacker, defender, 15, 15, "PLASMA KICK")
+			}
+		}
+
+	// --- Dynamic Defense: Precision Parry vs Block ---
 	case "l", "3", "s", "down":
 		attacker.State = StateBlock
-		attacker.StateTime = 4
+		attacker.StateTime = 6
+		attacker.BlockTimer = 1 // Starts within the frame-perfect Parry window
 
-	// Mega Railgun Super Beam (Space / U / 4)
+	// --- Mega Railgun Super ---
 	case "space", "u", "4":
 		if attacker.Energy >= 100 {
 			attacker.State = StateSuper
-			attacker.StateTime = 7
+			attacker.StateTime = 8
 			attacker.Energy = 0
-			if dist <= 35 {
-				l.applyHit(attacker, defender, 35, 0, "💥 MEGA RAILGUN CANNON")
+			l.state.ScreenShake = true
+			if distX <= 38 && distY <= 2 {
+				l.applyHit(attacker, defender, 38, 0, "💥 MEGA RAILGUN CANNON")
 			}
 			l.state.AnnounceText = fmt.Sprintf("⚡ %s FIRED THE MEGA RAILGUN CANNON!", attacker.Name)
+			l.spawnSparks(attacker.Pos+16, stageHeight-attacker.Altitude-3, "⚡", 10)
 		} else {
 			l.state.AnnounceText = fmt.Sprintf("⚠️ %s: Super Energy not ready (%d/100)!", attacker.Name, attacker.Energy)
 		}
@@ -429,26 +636,54 @@ func (l *Lobby) applyHit(att *Fighter, def *Fighter, dmg int, energyGain int, at
 		att.Energy = 100
 	}
 
-	if def.State == StateBlock {
-		reducedDmg := dmg / 4
-		def.HP -= reducedDmg
+	impactX := def.Pos + 6
+	impactY := stageHeight - def.Altitude - 3
+
+	// 1. Frame-Perfect PARRY Check (Timed within the first 2 ticks of blocking)
+	if def.State == StateBlock && def.BlockTimer <= 3 {
+		def.State = StateParry
+		def.StateTime = 6
+		def.Energy += 20 // Big bonus for parrying!
+		att.State = StateHurt
+		att.StateTime = 6 // Attacker gets stunned into counter window!
 		att.Combo = 0
-		def.Energy += 8
-		l.state.CombatLog = append(l.state.CombatLog, fmt.Sprintf("🛡️ %s DEFLECTED %s's %s! (%d dmg)", def.Name, att.Name, attackName, reducedDmg))
+
+		l.spawnSparks(impactX, impactY, "✨", 12)
+		l.state.AnnounceText = fmt.Sprintf("⚡ PERFECT PARRY! %s staggered %s!", def.Name, att.Name)
+		l.state.CombatLog = append(l.state.CombatLog, fmt.Sprintf("✨ %s PERFECTLY PARRIED %s's %s! (Counter Window Open!)", def.Name, att.Name, attackName))
+		return
+	}
+
+	// 2. Standard Block
+	if def.State == StateBlock {
+		def.Shield -= dmg
+		chipDmg := dmg / 5
+		def.HP -= chipDmg
+		att.Combo = 0
+		def.Energy += 5
+		l.spawnSparks(impactX, impactY, "🛡️", 4)
+		l.state.CombatLog = append(l.state.CombatLog, fmt.Sprintf("🛡️ %s DEFLECTED %s's %s! (%d chip dmg)", def.Name, att.Name, attackName, chipDmg))
 	} else {
+		// 3. Clean Hit
 		def.HP -= dmg
 		def.State = StateHurt
-		def.StateTime = 4
+		def.StateTime = 5
 		att.Combo++
+		l.state.ScreenShake = true
 
-		// Pushback
-		if att.Pos < def.Pos && def.Pos < arenaWidth-16 {
-			def.Pos += 3
-		} else if att.Pos > def.Pos && def.Pos > 2 {
-			def.Pos -= 3
+		// Dynamic Knockback Momentum
+		push := 4
+		if att.State == StateAirKick || att.State == StateSuper {
+			push = 8
+		}
+		if att.Pos < def.Pos && def.Pos+push < arenaWidth-16 {
+			def.Pos += push
+		} else if att.Pos > def.Pos && def.Pos-push > 2 {
+			def.Pos -= push
 		}
 
-		logMsg := fmt.Sprintf("💥 %s struck %s with %s! (-%d HP)", att.Name, def.Name, attackName, dmg)
+		l.spawnSparks(impactX, impactY, "💥", 8)
+		logMsg := fmt.Sprintf("💥 %s landed %s on %s! (-%d HP)", att.Name, attackName, def.Name, dmg)
 		if att.Combo > 1 {
 			logMsg += fmt.Sprintf(" [COMBO x%d!]", att.Combo)
 		}
@@ -464,6 +699,19 @@ func (l *Lobby) applyHit(att *Fighter, def *Fighter, dmg int, energyGain int, at
 		att.Wins++
 		l.state.AnnounceText = fmt.Sprintf("🏆 K.O.! %s DEFEATED %s IN ROUND %d!", att.Name, def.Name, l.state.Round)
 		l.resetRound()
+	}
+}
+
+func (l *Lobby) spawnSparks(x, y int, char string, count int) {
+	for i := 0; i < count; i++ {
+		offsetX := rand.Intn(7) - 3
+		offsetY := rand.Intn(5) - 2
+		l.state.Particles = append(l.state.Particles, Particle{
+			X:    x + offsetX,
+			Y:    y + offsetY,
+			Char: char,
+			Life: rand.Intn(4) + 2,
+		})
 	}
 }
 
@@ -488,13 +736,19 @@ func (l *Lobby) resetRound() {
 	l.state.RoundTime = 99
 	if l.state.P1 != nil {
 		l.state.P1.HP = 100
+		l.state.P1.Shield = 100
 		l.state.P1.Pos = 6
+		l.state.P1.Altitude = 0
+		l.state.P1.Vy = 0
 		l.state.P1.State = StateIdle
 		l.state.P1.Combo = 0
 	}
 	if l.state.P2 != nil {
 		l.state.P2.HP = 100
+		l.state.P2.Shield = 100
 		l.state.P2.Pos = arenaWidth - 20
+		l.state.P2.Altitude = 0
+		l.state.P2.Vy = 0
 		l.state.P2.State = StateIdle
 		l.state.P2.Combo = 0
 	}
@@ -552,7 +806,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 // -----------------------------------------------------------------
-// 5. VIEW (HIGH-DEF SPRITES, HEALTH BARS, 2D ARENA)
+// 5. VIEW (ADVANCED PHYSICS ARENA, JUMPS, HEALTH, PARTICLES)
 // -----------------------------------------------------------------
 
 func (m model) View() string {
@@ -565,22 +819,26 @@ func (m model) View() string {
 	// P1 & P2 Info
 	p1Name := "WAITING..."
 	p1HP := 0
+	p1Shield := 0
 	p1Energy := 0
 	p1Wins := 0
 	if m.state.P1 != nil {
 		p1Name = m.state.P1.Name
 		p1HP = m.state.P1.HP
+		p1Shield = m.state.P1.Shield
 		p1Energy = m.state.P1.Energy
 		p1Wins = m.state.P1.Wins
 	}
 
 	p2Name := "WAITING..."
 	p2HP := 0
+	p2Shield := 0
 	p2Energy := 0
 	p2Wins := 0
 	if m.state.P2 != nil {
 		p2Name = m.state.P2.Name
 		p2HP = m.state.P2.HP
+		p2Shield = m.state.P2.Shield
 		p2Energy = m.state.P2.Energy
 		p2Wins = m.state.P2.Wins
 	}
@@ -603,12 +861,15 @@ func (m model) View() string {
 	p1Bar := renderBar(p1HP, 100, "█", "#00F0FF")
 	p2Bar := renderBar(p2HP, 100, "█", "#FF007F")
 
+	p1GuardBar := renderBar(p1Shield, 100, "🛡️", "#00CEC9")
+	p2GuardBar := renderBar(p2Shield, 100, "🛡️", "#00CEC9")
+
 	p1SuperBar := renderBar(p1Energy, 100, "⚡", "#FFE600")
 	p2SuperBar := renderBar(p2Energy, 100, "⚡", "#FFE600")
 
-	// Match HUD
-	hudLeft := fmt.Sprintf("%s (W:%d)\nHP [%s] %03d\nSP [%s] %03d",
-		p1Color.Render("P1: "+p1Name), p1Wins, p1Bar, p1HP, p1SuperBar, p1Energy)
+	// Top Match HUD
+	hudLeft := fmt.Sprintf("%s (W:%d)\nHP [%s] %03d\nGD [%s] %03d\nSP [%s] %03d",
+		p1Color.Render("P1: "+p1Name), p1Wins, p1Bar, p1HP, p1GuardBar, p1Shield, p1SuperBar, p1Energy)
 
 	timerBlock := lipgloss.NewStyle().
 		Bold(true).
@@ -617,28 +878,28 @@ func (m model) View() string {
 		Padding(0, 2).
 		Render(fmt.Sprintf("⏱️ %02d\nROUND %d", m.state.RoundTime, m.state.Round))
 
-	hudRight := fmt.Sprintf("%s (W:%d)\nHP [%s] %03d\nSP [%s] %03d",
-		p2Color.Render("P2: "+p2Name), p2Wins, p2Bar, p2HP, p2SuperBar, p2Energy)
+	hudRight := fmt.Sprintf("%s (W:%d)\nHP [%s] %03d\nGD [%s] %03d\nSP [%s] %03d",
+		p2Color.Render("P2: "+p2Name), p2Wins, p2Bar, p2HP, p2GuardBar, p2Shield, p2SuperBar, p2Energy)
 
-	hud := lipgloss.JoinHorizontal(lipgloss.Center, hudLeft, "      ", timerBlock, "      ", hudRight)
+	hud := lipgloss.JoinHorizontal(lipgloss.Center, hudLeft, "    ", timerBlock, "    ", hudRight)
 	b.WriteString(meterBorder.Render(hud))
 	b.WriteString("\n\n")
 
 	// Announcement Banner
-	b.WriteString(alertStyle.Render(fmt.Sprintf("  🔔 %s", m.state.AnnounceText)) + "\n\n")
-
-	// 7-line high stage
-	stageLines := [7]string{
-		strings.Repeat(" ", arenaWidth),
-		strings.Repeat(" ", arenaWidth),
-		strings.Repeat(" ", arenaWidth),
-		strings.Repeat(" ", arenaWidth),
-		strings.Repeat(" ", arenaWidth),
-		strings.Repeat(" ", arenaWidth),
-		strings.Repeat("═", arenaWidth), // Floor line
+	announceBanner := alertStyle.Render(fmt.Sprintf("  🔔 %s", m.state.AnnounceText))
+	if strings.Contains(m.state.AnnounceText, "PARRY") {
+		announceBanner = parryAlert.Render(fmt.Sprintf("  ⚡ %s ⚡", m.state.AnnounceText))
 	}
+	b.WriteString(announceBanner + "\n\n")
 
-	// Stamp P1
+	// 11-line stage with vertical jumping space
+	stageLines := make([]string, stageHeight)
+	for i := 0; i < stageHeight-1; i++ {
+		stageLines[i] = strings.Repeat(" ", arenaWidth)
+	}
+	stageLines[stageHeight-1] = strings.Repeat("═", arenaWidth) // Ground floor
+
+	// Stamp P1 with vertical altitude offset
 	if m.state.P1 != nil {
 		sprite := p1Sprites.Idle
 		switch m.state.P1.State {
@@ -646,17 +907,25 @@ func (m model) View() string {
 			sprite = p1Sprites.Punch
 		case StateKick:
 			sprite = p1Sprites.Kick
+		case StateJump:
+			sprite = p1Sprites.Jump
+		case StateAirKick:
+			sprite = p1Sprites.AirKick
 		case StateBlock:
 			sprite = p1Sprites.Block
+		case StateParry:
+			sprite = p1Sprites.Parry
 		case StateHurt:
 			sprite = p1Sprites.Hurt
+		case StateGuardBreak:
+			sprite = p1Sprites.GuardBreak
 		case StateSuper:
 			sprite = p1Sprites.Super
 		}
-		stampSprite7(&stageLines, sprite, m.state.P1.Pos, p1Color)
+		stampSpriteAt(&stageLines, sprite, m.state.P1.Pos, m.state.P1.Altitude, p1Color)
 	}
 
-	// Stamp P2
+	// Stamp P2 with vertical altitude offset
 	if m.state.P2 != nil {
 		sprite := p2Sprites.Idle
 		switch m.state.P2.State {
@@ -664,43 +933,68 @@ func (m model) View() string {
 			sprite = p2Sprites.Punch
 		case StateKick:
 			sprite = p2Sprites.Kick
+		case StateJump:
+			sprite = p2Sprites.Jump
+		case StateAirKick:
+			sprite = p2Sprites.AirKick
 		case StateBlock:
 			sprite = p2Sprites.Block
+		case StateParry:
+			sprite = p2Sprites.Parry
 		case StateHurt:
 			sprite = p2Sprites.Hurt
+		case StateGuardBreak:
+			sprite = p2Sprites.GuardBreak
 		case StateSuper:
 			sprite = p2Sprites.Super
 		}
-		stampSprite7(&stageLines, sprite, m.state.P2.Pos, p2Color)
+		stampSpriteAt(&stageLines, sprite, m.state.P2.Pos, m.state.P2.Altitude, p2Color)
 	}
 
-	// Render Arena Box
-	arenaContent := strings.Join([]string{
-		stageLines[0], stageLines[1], stageLines[2],
-		stageLines[3], stageLines[4], stageLines[5], stageLines[6],
-	}, "\n")
+	// Stamp Particles (Hit sparks, parry flashes, dust)
+	for _, p := range m.state.Particles {
+		if p.Y >= 0 && p.Y < stageHeight-1 && p.X >= 0 && p.X < arenaWidth {
+			rowRunes := []rune(stageLines[p.Y])
+			sparkRune := []rune(p.Char)
+			if len(sparkRune) > 0 && p.X < len(rowRunes) {
+				rowRunes[p.X] = sparkRune[0]
+				stageLines[p.Y] = string(rowRunes)
+			}
+		}
+	}
 
-	b.WriteString(lipgloss.NewStyle().
+	// Render Arena Box (with screen-shake offset on heavy impacts)
+	borderColor := "#BD00FF"
+	indent := ""
+	if m.state.ScreenShake {
+		borderColor = "#FF0055"
+		indent = " " // 1-character horizontal screen-shake vibration!
+	}
+
+	arenaContent := strings.Join(stageLines, "\n")
+	b.WriteString(indent + lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
-		BorderForeground(lipgloss.Color("#BD00FF")).
-		Padding(1, 2).
-		Width(arenaWidth + 6).
+		BorderForeground(lipgloss.Color(borderColor)).
+		Padding(0, 2).
+		Width(arenaWidth+6).
 		Render(arenaContent))
 	b.WriteString("\n\n")
 
-	// Combat Log & Controls
+	// Combat Log & Realistic Controls
 	logContent := "📜 COMBAT LOG:\n" + strings.Join(m.state.CombatLog, "\n")
-	controlsContent := "🎮 CONTROLS:\n" +
-		"• Move: [A] Left / [D] Right (or ← / →)\n" +
+	controlsContent := "🎮 ADVANCED CONTROLS:\n" +
+		"• Walk: [A]/[D]  • Dash: Double-tap [A-A] / [D-D]\n" +
+		"• Jump Arc: [W] / [↑]  • Airborne Kick: [W] then [K]\n" +
 		"• Attack: [J] Cyber Jab  |  [K] Plasma Kick\n" +
-		"• Defense: [L] Energy Barrier (Block)\n" +
-		"• SUPER: [SPACE] Mega Railgun (100 SP)"
+		"• PARRY DEFENSE: Tap [L] on impact for PERFECT PARRY!\n" +
+		"• Block Guard: Hold [L] (Drains Shield / Guard Break)\n" +
+		"• SUPER: [SPACE] Mega Railgun (Requires 100 SP)"
 
 	bottomBar := lipgloss.JoinHorizontal(
 		lipgloss.Top,
-		lipgloss.NewStyle().Width(45).Render(logContent),
+		lipgloss.NewStyle().Width(42).Render(logContent),
 		"  │  ",
-		lipgloss.NewStyle().Width(42).Render(controlsContent),
+		lipgloss.NewStyle().Width(52).Render(controlsContent),
 	)
 	b.WriteString(bottomBar + "\n\n")
 
@@ -716,21 +1010,29 @@ func (m model) View() string {
 	return b.String()
 }
 
-func stampSprite7(stage *[7]string, sprite []string, pos int, style lipgloss.Style) {
-	for row := 0; row < 6; row++ {
-		line := []rune(stage[row])
-		spriteRunes := []rune(style.Render(sprite[row]))
+func stampSpriteAt(stage *[]string, sprite []string, posX int, altitude int, style lipgloss.Style) {
+	// Base ground row for feet is stageHeight - 2
+	baseRow := stageHeight - 2 - altitude
 
-		start := pos
+	for i := 0; i < len(sprite); i++ {
+		targetRow := baseRow - (len(sprite) - 1 - i)
+		if targetRow < 0 || targetRow >= stageHeight-1 {
+			continue
+		}
+
+		line := []rune((*stage)[targetRow])
+		spriteRunes := []rune(style.Render(sprite[i]))
+
+		start := posX
 		if start < 0 {
 			start = 0
 		}
-		for i, r := range spriteRunes {
-			if start+i < len(line) {
-				line[start+i] = r
+		for rIdx, r := range spriteRunes {
+			if start+rIdx < len(line) {
+				line[start+rIdx] = r
 			}
 		}
-		stage[row] = string(line)
+		(*stage)[targetRow] = string(line)
 	}
 }
 
@@ -790,7 +1092,7 @@ func main() {
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 
 	go func() {
-		log.Printf("🥊 MECHA COMBAT ARENA live on port %s...", port)
+		log.Printf("🥊 MECHA COMBAT PHYSICS ENGINE live on port %s...", port)
 		log.Printf("👉 Connect: ssh -p %s <your_name>@localhost", port)
 		if err := server.ListenAndServe(); err != nil && err != ssh.ErrServerClosed {
 			log.Fatalf("Server error: %v", err)
