@@ -21,7 +21,8 @@ const arenaWidth = 76
 const stageHeight = 11 // 11 rows for jumping room and particles
 
 // -----------------------------------------------------------------
-// 1. MECHA CYBORG DETAILED ANIMATION FRAMES (6 Lines High, 14 Chars Wide)
+// sprite sheets — 10 states per fighter, 6 rows each.
+// p1 faces right, p2 faces left (mirrored manually, not flipped).
 // -----------------------------------------------------------------
 
 type FighterSprite struct {
@@ -214,7 +215,7 @@ const logoBanner = `
                     ═══ MECHA COMBAT PHYSICS ENGINE ═══`
 
 // -----------------------------------------------------------------
-// 2. RETRO ARCADE STYLES
+// terminal styles — lipgloss is basically CSS for the terminal.
 // -----------------------------------------------------------------
 
 var (
@@ -246,7 +247,10 @@ var (
 )
 
 // -----------------------------------------------------------------
-// 3. COMBAT STATE & PHYSICS ENGINE
+// game state and physics
+// Fighter holds everything about one player: position, altitude, velocity,
+// action state, timers, guard meter, super energy, combo counter.
+// CombatState is the full snapshot that gets broadcast to every client.
 // -----------------------------------------------------------------
 
 type ActionState int
@@ -329,7 +333,10 @@ var globalLobby = &Lobby{
 }
 
 func init() {
-	// Game Engine 15Hz Tick Loop (~66ms per frame for smooth jumps & physics)
+	// game clock — 15Hz tick loop, independent of the render loop.
+// physics, timers, particles, and state broadcasts all happen here.
+// keeping this separate from BubbleTea means physics doesn't drift
+// if someone's terminal is slow to redraw.
 	go func() {
 		ticker := time.NewTicker(66 * time.Millisecond)
 		subTick := 0
@@ -638,7 +645,8 @@ func (l *Lobby) applyHit(att *Fighter, def *Fighter, dmg int, energyGain int, at
 	impactX := def.Pos + 6
 	impactY := stageHeight - def.Altitude - 3
 
-	// 1. Frame-Perfect PARRY Check (Timed within the first 2 ticks of blocking)
+	// --- parry check: BlockTimer <= 3 gives ~200ms window (3 ticks × 66ms).
+	// tight enough to feel like a skill, loose enough to actually land. ---
 	if def.State == StateBlock && def.BlockTimer <= 3 {
 		def.State = StateParry
 		def.StateTime = 6
@@ -653,7 +661,7 @@ func (l *Lobby) applyHit(att *Fighter, def *Fighter, dmg int, energyGain int, at
 		return
 	}
 
-	// 2. Standard Block
+	// --- standard block: chip damage (20% of raw hit) + guard drain ---
 	if def.State == StateBlock {
 		def.Shield -= dmg
 		chipDmg := dmg / 5
@@ -663,7 +671,7 @@ func (l *Lobby) applyHit(att *Fighter, def *Fighter, dmg int, energyGain int, at
 		l.spawnSparks(impactX, impactY, "🛡️", 4)
 		l.state.CombatLog = append(l.state.CombatLog, fmt.Sprintf("🛡️ %s DEFLECTED %s's %s! (%d chip dmg)", def.Name, att.Name, attackName, chipDmg))
 	} else {
-		// 3. Clean Hit
+		// --- clean hit: apply damage, stun defender, push them back ---
 		def.HP -= dmg
 		def.State = StateHurt
 		def.StateTime = 5
@@ -763,7 +771,8 @@ func (l *Lobby) broadcastUnlocked() {
 }
 
 // -----------------------------------------------------------------
-// 4. BUBBLE TEA CLIENT & GRAPHICAL ENGINE
+// BubbleTea client model — receives CombatState snapshots from the
+// lobby channel and renders them. input goes straight to HandleInput.
 // -----------------------------------------------------------------
 
 type model struct {
@@ -805,7 +814,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 // -----------------------------------------------------------------
-// 5. VIEW (ADVANCED PHYSICS ARENA, JUMPS, HEALTH, PARTICLES)
+// View() — builds the full terminal frame from the current state.
+// layout: logo → HUD bars → announce banner → arena stage → combat log
 // -----------------------------------------------------------------
 
 func (m model) View() string {
@@ -891,7 +901,9 @@ func (m model) View() string {
 	}
 	b.WriteString(announceBanner + "\n\n")
 
-	// 11-line stage with vertical jumping space
+	// arena is 11 rows tall. row 10 is the ground (═══).
+	// fighters are stamped into rows 0-9 based on their altitude.
+	// particles get written directly into the string cells.
 	stageLines := make([]string, stageHeight)
 	for i := 0; i < stageHeight-1; i++ {
 		stageLines[i] = strings.Repeat(" ", arenaWidth)
@@ -962,7 +974,8 @@ func (m model) View() string {
 		}
 	}
 
-	// Render Arena Box (with screen-shake offset on heavy impacts)
+	// screen-shake: on heavy hits the border turns red and the whole
+	// arena shifts 1 character right. crude but it feels good.
 	borderColor := "#BD00FF"
 	indent := ""
 	if m.state.ScreenShake {
@@ -1009,8 +1022,10 @@ func (m model) View() string {
 	return b.String()
 }
 
+// stampSpriteAt writes a sprite slice into the arena string grid.
+// works at the rune level (not byte level) because some Unicode chars
+// are multi-byte — using plain string indexing here would corrupt the output.
 func stampSpriteAt(stage *[]string, sprite []string, posX int, altitude int, style lipgloss.Style) {
-	// Base ground row for feet is stageHeight - 2
 	baseRow := stageHeight - 2 - altitude
 
 	for i := 0; i < len(sprite); i++ {
@@ -1036,7 +1051,9 @@ func stampSpriteAt(stage *[]string, sprite []string, posX int, altitude int, sty
 }
 
 // -----------------------------------------------------------------
-// 6. SSH SERVER BOOTSTRAP
+// SSH server bootstrap — gliderlabs/ssh handles the protocol.
+// each session gets piped into its own BubbleTea program as the
+// input/output. no shell, no filesystem access, just the game.
 // -----------------------------------------------------------------
 
 func sshHandler(s ssh.Session) {
