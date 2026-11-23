@@ -47,20 +47,8 @@ var p1Sprites = FighterSprite{
 		" ░▒███████▒░ ",
 		"   ██   ██   ",
 		"  ▄██   ██▄  ",
-		"   ▄████▄   ",
-		"  █▒░▀█▀░▒█  ",
-		" ▓█████████▓ ",
-		" ░▒███████▒░ ",
-		"   ██   ██   ",
-		"  ▄██   ██▄  ",
 	},
 	Punch: []string{
-		"   ▄████▄    ",
-		"  █▒░▀█▀░▒█  ",
-		" ▓█████████▓═╬►⚡",
-		" ░▒███████▒░ ",
-		"   ██   ██   ",
-		"  ▄██   ██▄  ",
 		"   ▄████▄    ",
 		"  █▒░▀█▀░▒█  ",
 		" ▓█████████▓═╬►⚡",
@@ -131,12 +119,6 @@ var p1Sprites = FighterSprite{
 		" ░▒███████▒░═╬►═════███⚡💥",
 		"   ██   ██   ",
 		"  ▄██   ██▄  ",
-		" ⚡ ▄████▄  ⚡",
-		"   █▓░▀█▀░▓█ ",
-		" ▓█████████▓═╬►═════███⚡💥",
-		" ░▒███████▒░═╬►═════███⚡💥",
-		"   ██   ██   ",
-		"  ▄██   ██▄  ",
 	},
 }
 
@@ -149,20 +131,8 @@ var p2Sprites = FighterSprite{
 		" ░▒███████▒░ ",
 		"   ██   ██   ",
 		"  ▄██   ██▄  ",
-		"   ▄████▄   ",
-		"  █▒░▀█▀░▒█  ",
-		" ▓█████████▓ ",
-		" ░▒███████▒░ ",
-		"   ██   ██   ",
-		"  ▄██   ██▄  ",
 	},
 	Punch: []string{
-		"    ▄████▄   ",
-		"   █▒░▀█▀░▒█ ",
-		"⚡◄╬═▓█████████▓",
-		"  ░▒███████▒░",
-		"    ██   ██  ",
-		"   ▄██   ██▄ ",
 		"    ▄████▄   ",
 		"   █▒░▀█▀░▒█ ",
 		"⚡◄╬═▓█████████▓",
@@ -233,12 +203,6 @@ var p2Sprites = FighterSprite{
 		"💥⚡███═════◄╬═░▒███████▒░",
 		"    ██   ██  ",
 		"   ▄██   ██▄ ",
-		" ⚡ ▄████▄  ⚡",
-		"  █▓░▀█▀░▓█  ",
-		"💥⚡███═════◄╬═▓█████████▓",
-		"💥⚡███═════◄╬═░▒███████▒░",
-		"    ██   ██  ",
-		"   ▄██   ██▄ ",
 	},
 }
 
@@ -265,7 +229,6 @@ var (
 	meterBorder = lipgloss.NewStyle().
 			Border(lipgloss.DoubleBorder()).
 			BorderForeground(lipgloss.Color("#BD00FF")).
-			Padding(0, 2)
 			Padding(0, 2)
 
 	alertStyle = lipgloss.NewStyle().
@@ -324,7 +287,6 @@ type Fighter struct {
 	Altitude  int // Vertical Y (0 = Ground, 1..4 = Airborne)
 	Vy        int // Vertical velocity
 	State     ActionState
-	StateTime int
 	StateTime int
 	Combo     int
 	Wins      int
@@ -512,7 +474,6 @@ func (l *Lobby) Join(name string) (int, chan CombatState) {
 	} else {
 		l.state.Spectators++
 		l.state.AnnounceText = fmt.Sprintf("👀 %s is spectating the battle!", name)
-		l.state.AnnounceText = fmt.Sprintf("👀 %s is spectating the battle!", name)
 	}
 
 	l.broadcastUnlocked()
@@ -554,16 +515,13 @@ func (l *Lobby) HandleInput(id int, key string) {
 	isP2 := l.state.P2.ID == id
 	if !isP1 && !isP2 {
 		return
-		return
 	}
 
 	attacker := l.state.P1
 	defender := l.state.P2
-	dir := 1
 	if isP2 {
 		attacker = l.state.P2
 		defender = l.state.P1
-		dir = -1
 	}
 
 	// Stunned / GuardBroken cannot act
@@ -592,8 +550,20 @@ func (l *Lobby) HandleInput(id int, key string) {
 		}
 		attacker.LastTapLeft = now
 
-		if attacker.Pos-step >= 2 {
-			attacker.Pos -= step
+		if isP1 {
+			// P1 moves left (backwards) down to boundary
+			if attacker.Pos-step >= 2 {
+				attacker.Pos -= step
+			} else {
+				attacker.Pos = 2
+			}
+		} else {
+			// P2 moves left (forward towards P1) - cannot walk through P1
+			if attacker.Pos-step > defender.Pos+14 {
+				attacker.Pos -= step
+			} else {
+				attacker.Pos = defender.Pos + 14
+			}
 		}
 
 	case "right", "d":
@@ -605,10 +575,20 @@ func (l *Lobby) HandleInput(id int, key string) {
 		}
 		attacker.LastTapRight = now
 
-		if (dir == 1 && attacker.Pos+step+14 < defender.Pos) || (dir == -1 && attacker.Pos+step < arenaWidth-16) {
-			attacker.Pos += step
-		} else if dir == -1 && attacker.Pos-step-14 > defender.Pos {
-			attacker.Pos -= step
+		if isP1 {
+			// P1 moves right (forward towards P2) - cannot walk through P2
+			if attacker.Pos+step+14 < defender.Pos {
+				attacker.Pos += step
+			} else {
+				attacker.Pos = defender.Pos - 14
+			}
+		} else {
+			// P2 moves right (backwards) - cannot go beyond right wall (arenaWidth - 16)
+			if attacker.Pos+step <= arenaWidth-16 {
+				attacker.Pos += step
+			} else {
+				attacker.Pos = arenaWidth - 16
+			}
 		}
 
 	// --- Jump (Parabolic Gravity Arc) ---
@@ -671,7 +651,6 @@ func (l *Lobby) HandleInput(id int, key string) {
 			l.spawnSparks(attacker.Pos+16, stageHeight-attacker.Altitude-3, "⚡", 10)
 		} else {
 			l.state.AnnounceText = fmt.Sprintf("⚠️ %s: Super Energy not ready (%d/100)!", attacker.Name, attacker.Energy)
-			l.state.AnnounceText = fmt.Sprintf("⚠️ %s: Super Energy not ready (%d/100)!", attacker.Name, attacker.Energy)
 		}
 	}
 
@@ -725,10 +704,18 @@ func (l *Lobby) applyHit(att *Fighter, def *Fighter, dmg int, energyGain int, at
 		if att.State == StateAirKick || att.State == StateSuper {
 			push = 8
 		}
-		if att.Pos < def.Pos && def.Pos+push < arenaWidth-16 {
-			def.Pos += push
-		} else if att.Pos > def.Pos && def.Pos-push > 2 {
-			def.Pos -= push
+		if att.Pos < def.Pos {
+			if def.Pos+push <= arenaWidth-16 {
+				def.Pos += push
+			} else {
+				def.Pos = arenaWidth - 16
+			}
+		} else if att.Pos > def.Pos {
+			if def.Pos-push >= 2 {
+				def.Pos -= push
+			} else {
+				def.Pos = 2
+			}
 		}
 
 		l.spawnSparks(impactX, impactY, "💥", 8)
@@ -746,7 +733,6 @@ func (l *Lobby) applyHit(att *Fighter, def *Fighter, dmg int, energyGain int, at
 	if def.HP <= 0 {
 		def.HP = 0
 		att.Wins++
-		l.state.AnnounceText = fmt.Sprintf("🏆 K.O.! %s DEFEATED %s IN ROUND %d!", att.Name, def.Name, l.state.Round)
 		l.state.AnnounceText = fmt.Sprintf("🏆 K.O.! %s DEFEATED %s IN ROUND %d!", att.Name, def.Name, l.state.Round)
 		l.resetRound()
 	}
@@ -867,12 +853,9 @@ func (m model) View() string {
 	var b strings.Builder
 
 	// Logo
-	// Logo
 	b.WriteString(logoStyle.Render(logoBanner))
 	b.WriteString("\n")
 
-	// P1 & P2 Info
-	p1Name := "WAITING..."
 	// P1 & P2 Info
 	p1Name := "WAITING..."
 	p1HP := 0
@@ -887,7 +870,6 @@ func (m model) View() string {
 		p1Wins = m.state.P1.Wins
 	}
 
-	p2Name := "WAITING..."
 	p2Name := "WAITING..."
 	p2HP := 0
 	p2Shield := 0
@@ -1061,13 +1043,10 @@ func (m model) View() string {
 	b.WriteString(bottomBar + "\n\n")
 
 	// Current Role
-	// Current Role
 	role := spectatorBadge.Render("👁️ You are currently Spectating.")
 	if m.state.P1 != nil && m.state.P1.ID == m.myID {
 		role = p1Color.Render("⚔️ You are PLAYER 1 [Cyber-Ninja]")
-		role = p1Color.Render("⚔️ You are PLAYER 1 [Cyber-Ninja]")
 	} else if m.state.P2 != nil && m.state.P2.ID == m.myID {
-		role = p2Color.Render("⚔️ You are PLAYER 2 [War-Mech]")
 		role = p2Color.Render("⚔️ You are PLAYER 2 [War-Mech]")
 	}
 	b.WriteString(fmt.Sprintf("%s   [Press 'Q' to quit]\n", role))
