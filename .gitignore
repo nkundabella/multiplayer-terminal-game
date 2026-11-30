@@ -6,3 +6,4 @@ game_server.exe
 .system_generated/
 config.bat
 node_modules
+dist/

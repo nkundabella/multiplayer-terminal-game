@@ -1,6 +1,10 @@
 package main
 
 import (
+	crand "crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
 	"fmt"
 	"log"
 	"math/rand"
@@ -931,16 +935,20 @@ func (m model) View() string {
 	if strings.Contains(m.state.AnnounceText, "PARRY") {
 		announceBanner = parryAlert.Render(fmt.Sprintf("  ⚡ %s ⚡", m.state.AnnounceText))
 	}
-	b.WriteString(announceBanner + "\n\n")
+	b.WriteString(announceBanner)
+	b.WriteString("\n\n")
 
-	// arena is 11 rows tall. row 10 is the ground (═══).
-	// fighters are stamped into rows 0-9 based on their altitude.
-	// particles get written directly into the string cells.
-	stageLines := make([]string, stageHeight)
-	for i := 0; i < stageHeight-1; i++ {
-		stageLines[i] = strings.Repeat(" ", arenaWidth)
+	// arena is 11 rows tall (rows 0-9 in a cell grid, row 10 is the ground ═══).
+	// keeping style pointers out of the string buffer until serialization prevents
+	// ANSI escape codes from eating column slots and clipping Player 2.
+	grid := make([][]stageCell, stageHeight-1)
+	for r := 0; r < stageHeight-1; r++ {
+		row := make([]stageCell, arenaWidth)
+		for c := 0; c < arenaWidth; c++ {
+			row[c] = stageCell{ch: " "}
+		}
+		grid[r] = row
 	}
-	stageLines[stageHeight-1] = strings.Repeat("═", arenaWidth) // Ground floor
 
 	// Stamp P1 with vertical altitude offset
 	if m.state.P1 != nil {
@@ -965,7 +973,7 @@ func (m model) View() string {
 		case StateSuper:
 			sprite = p1Sprites.Super
 		}
-		stampSpriteAt(&stageLines, sprite, m.state.P1.Pos, m.state.P1.Altitude, p1Color)
+		stampSpriteAt(grid, sprite, m.state.P1.Pos, m.state.P1.Altitude, &p1Color)
 	}
 
 	// Stamp P2 with vertical altitude offset
@@ -991,20 +999,45 @@ func (m model) View() string {
 		case StateSuper:
 			sprite = p2Sprites.Super
 		}
-		stampSpriteAt(&stageLines, sprite, m.state.P2.Pos, m.state.P2.Altitude, p2Color)
+		stampSpriteAt(grid, sprite, m.state.P2.Pos, m.state.P2.Altitude, &p2Color)
 	}
 
 	// Stamp Particles (Hit sparks, parry flashes, dust)
 	for _, p := range m.state.Particles {
-		if p.Y >= 0 && p.Y < stageHeight-1 && p.X >= 0 && p.X < arenaWidth {
-			rowRunes := []rune(stageLines[p.Y])
-			sparkRune := []rune(p.Char)
-			if len(sparkRune) > 0 && p.X < len(rowRunes) {
-				rowRunes[p.X] = sparkRune[0]
-				stageLines[p.Y] = string(rowRunes)
-			}
+		if p.Y >= 0 && p.Y < len(grid) && p.X >= 0 && p.X < arenaWidth && p.Char != "" {
+			setStageCell(grid[p.Y], p.X, p.Char, nil)
 		}
 	}
+
+	stageLines := make([]string, stageHeight)
+	for r := 0; r < stageHeight-1; r++ {
+		var rowBuf strings.Builder
+		var runBuf strings.Builder
+		var curStyle *lipgloss.Style
+		flushRun := func() {
+			if runBuf.Len() == 0 {
+				return
+			}
+			if curStyle != nil {
+				rowBuf.WriteString(curStyle.Render(runBuf.String()))
+			} else {
+				rowBuf.WriteString(runBuf.String())
+			}
+			runBuf.Reset()
+		}
+		for _, cell := range grid[r] {
+			if cell.style != curStyle {
+				flushRun()
+				curStyle = cell.style
+			}
+			if cell.ch != "" {
+				runBuf.WriteString(cell.ch)
+			}
+		}
+		flushRun()
+		stageLines[r] = rowBuf.String()
+	}
+	stageLines[stageHeight-1] = strings.Repeat("═", arenaWidth) // Ground floor
 
 	// screen-shake: on heavy hits the border turns red and the whole
 	// arena shifts 1 character right. crude but it feels good.
@@ -1016,7 +1049,8 @@ func (m model) View() string {
 	}
 
 	arenaContent := strings.Join(stageLines, "\n")
-	b.WriteString(indent + lipgloss.NewStyle().
+	b.WriteString(indent)
+	b.WriteString(lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(lipgloss.Color(borderColor)).
 		Padding(0, 2).
@@ -1040,7 +1074,8 @@ func (m model) View() string {
 		"  │  ",
 		lipgloss.NewStyle().Width(52).Render(controlsContent),
 	)
-	b.WriteString(bottomBar + "\n\n")
+	b.WriteString(bottomBar)
+	b.WriteString("\n\n")
 
 	// Current Role
 	role := spectatorBadge.Render("👁️ You are currently Spectating.")
@@ -1054,31 +1089,52 @@ func (m model) View() string {
 	return b.String()
 }
 
-// stampSpriteAt writes a sprite slice into the arena string grid.
-// works at the rune level (not byte level) because some Unicode chars
-// are multi-byte — using plain string indexing here would corrupt the output.
-func stampSpriteAt(stage *[]string, sprite []string, posX int, altitude int, style lipgloss.Style) {
+type stageCell struct {
+	ch    string
+	style *lipgloss.Style
+}
+
+func setStageCell(row []stageCell, col int, ch string, style *lipgloss.Style) {
+	w := lipgloss.Width(ch)
+	if w <= 0 || col < 0 || col+w > len(row) {
+		return
+	}
+	// Clear any wide char we are partially overwriting
+	if col > 0 && row[col].ch == "" {
+		row[col-1] = stageCell{ch: " "}
+	}
+	if col+w < len(row) && row[col+w].ch == "" {
+		row[col+w] = stageCell{ch: " "}
+	}
+	row[col] = stageCell{ch: ch, style: style}
+	for k := 1; k < w; k++ {
+		row[col+k] = stageCell{ch: "", style: style}
+	}
+}
+
+// stampSpriteAt writes an unstyled sprite slice with its style pointer into the
+// arena cell grid so ANSI color codes are only emitted when serializing rows.
+func stampSpriteAt(grid [][]stageCell, sprite []string, posX int, altitude int, style *lipgloss.Style) {
 	baseRow := stageHeight - 2 - altitude
 
 	for i := 0; i < len(sprite); i++ {
 		targetRow := baseRow - (len(sprite) - 1 - i)
-		if targetRow < 0 || targetRow >= stageHeight-1 {
+		if targetRow < 0 || targetRow >= len(grid) {
 			continue
 		}
 
-		line := []rune((*stage)[targetRow])
-		spriteRunes := []rune(style.Render(sprite[i]))
-
-		start := posX
-		if start < 0 {
-			start = 0
-		}
-		for rIdx, r := range spriteRunes {
-			if start+rIdx < len(line) {
-				line[start+rIdx] = r
+		col := posX
+		for _, r := range sprite[i] {
+			ch := string(r)
+			w := lipgloss.Width(ch)
+			if w <= 0 {
+				continue
 			}
+			if r != ' ' {
+				setStageCell(grid[targetRow], col, ch, style)
+			}
+			col += w
 		}
-		(*stage)[targetRow] = string(line)
 	}
 }
 
@@ -1097,7 +1153,6 @@ func sshHandler(s ssh.Session) {
 
 	name := s.User()
 	if strings.TrimSpace(name) == "" {
-		name = fmt.Sprintf("Cyborg%d", rand.Intn(999))
 		name = fmt.Sprintf("Cyborg%d", rand.Intn(999))
 	}
 
@@ -1130,12 +1185,33 @@ func sshHandler(s ssh.Session) {
 	}
 }
 
+func ensureHostKey(path string) error {
+	if _, err := os.Stat(path); err == nil {
+		return nil
+	}
+	key, err := rsa.GenerateKey(crand.Reader, 2048)
+	if err != nil {
+		return err
+	}
+	block := &pem.Block{
+		Type:  "RSA PRIVATE KEY",
+		Bytes: x509.MarshalPKCS1PrivateKey(key),
+	}
+	return os.WriteFile(path, pem.EncodeToMemory(block), 0600)
+}
+
 func main() {
 	server := &ssh.Server{
 		Addr:    ":" + port,
 		Handler: sshHandler,
 	}
-	server.SetOption(ssh.HostKeyFile("host_key"))
+	if err := ensureHostKey("host_key"); err == nil {
+		if err := server.SetOption(ssh.HostKeyFile("host_key")); err != nil {
+			log.Printf("Could not load host_key (%v), using ephemeral host key...", err)
+		}
+	} else {
+		log.Printf("Could not create host_key (%v), using ephemeral host key...", err)
+	}
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)

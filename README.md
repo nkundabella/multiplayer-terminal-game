@@ -43,7 +43,24 @@ a third person connecting becomes a spectator and watches the live match stream.
 
 ## how to run it
 
-you need Go installed (1.21+). the binary is also checked in if you're on Windows and don't want to compile.
+### option 1: download a release (no Go needed)
+
+grab the single executable for your OS from the [GitHub Releases](https://github.com/nkundabella/multiplayer-terminal-game/releases) page and run it — it creates `host_key` automatically on first launch.
+
+**Windows:**
+```powershell
+.\terminator-windows-amd64.exe
+```
+
+**macOS / Linux:**
+```bash
+chmod +x ./terminator-darwin-arm64   # or darwin-amd64 / linux-amd64
+./terminator-darwin-arm64
+```
+
+### option 2: run from source
+
+you need Go installed (1.21+).
 
 ```bash
 cd game
@@ -57,12 +74,6 @@ ssh -p 2222 YourName@localhost
 ```
 
 player 1 joins, waits. player 2 joins, fight starts. a third terminal connection becomes a spectator.
-
-**prebuilt Windows binary:**
-```bash
-cd game
-.\game_server.exe
-```
 
 ---
 
